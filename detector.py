@@ -1,3 +1,4 @@
+from database import SCHEMA
 """Evidence-based checks for PipeGuard. Model output is data, never executable SQL."""
 import json,math,re,itertools
 from correction import formula,db,check,Reject,BASE,CANDIDATES
@@ -78,14 +79,14 @@ def inspect_near(target,mode,claim=None):
     if mode=='history':mode=history_strategy()
     with db() as c:
         c.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
-        check(c.execute('SELECT 1 FROM "GeoData"."WSLINE" WHERE id=%s AND NOT ST_IsEmpty(geom)',(target,)).fetchone(),'污水管不存在或几何为空。')
+        check(c.execute(f'SELECT 1 FROM "{SCHEMA}"."WSLINE" WHERE id=%s AND NOT ST_IsEmpty(geom)',(target,)).fetchone(),'污水管不存在或几何为空。')
         rows=c.execute(CANDIDATES,(target,)).fetchall()
         ref=c.execute(CANDIDATES+' ORDER BY d,y.id LIMIT 1',(target,)).fetchone()
         check(ref==(rank(rows,'min') if rows else None),'两种最近距离算法不一致。')
         if mode=='first':
-            claim=c.execute("""SELECT y.id,ST_Distance(w.geom::geography,y.geom::geography)
-            FROM "GeoData"."WSLINE" w CROSS JOIN LATERAL (
-            SELECT y.id,y.geom FROM "GeoData"."YSLINE" y
+            claim=c.execute(f"""SELECT y.id,ST_Distance(w.geom::geography,y.geom::geography)
+            FROM "{SCHEMA}"."WSLINE" w CROSS JOIN LATERAL (
+            SELECT y.id,y.geom FROM "{SCHEMA}"."YSLINE" y
             WHERE ST_DWithin(w.geom::geography,y.geom::geography,50.0) LIMIT 1
             ) y WHERE w.id=%s""",(target,)).fetchone()
         return audit_near(rows,mode,claim)
@@ -130,7 +131,7 @@ def inspect_formula(src,kind):
     with db() as c:
         c.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
         rows=c.execute(f'''SELECT id,a,b,{op} FROM (
-          SELECT id,"起点埋深"::float8 a,"终点埋深"::float8 b FROM "GeoData"."WSLINE"
+          SELECT id,"起点埋深"::float8 a,"终点埋深"::float8 b FROM "{SCHEMA}"."WSLINE"
           WHERE "起点埋深" IS NOT NULL AND "终点埋深" IS NOT NULL) t LIMIT 50001''').fetchall()
     check(0<len(rows)<=50000,'没有有效记录或超出检查上限。')
     for key,a,b,ref in rows:

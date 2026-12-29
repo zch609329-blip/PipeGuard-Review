@@ -1,3 +1,4 @@
+from database import SCHEMA
 """Output checks and repairs. No user or model SQL is run."""
 from pathlib import Path
 import ast, math, operator, re, json, os, httpx
@@ -16,15 +17,15 @@ def db():
 def count_check(table):
     with db() as c:
         c.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
-        q=sql.Identifier('GeoData',table)
+        q=sql.Identifier(SCHEMA,table)
         total=c.execute(sql.SQL('SELECT count(*) FROM {}').format(q)).fetchone()[0]
         with c.cursor(name='pg_verify') as cur:
             cur.execute(sql.SQL('SELECT 1 FROM {}').format(q))
             check(sum(1 for _ in cur)==total,'逐行复算与记录数不一致。')
         return total
 
-CANDIDATES='''SELECT y.id, ST_Distance(w.geom::geography,y.geom::geography) AS d
-FROM "GeoData"."WSLINE" w CROSS JOIN "GeoData"."YSLINE" y
+CANDIDATES=f'''SELECT y.id, ST_Distance(w.geom::geography,y.geom::geography) AS d
+FROM "{SCHEMA}"."WSLINE" w CROSS JOIN "{SCHEMA}"."YSLINE" y
 WHERE w.id=%s AND ST_DWithin(w.geom::geography,y.geom::geography,50.0)'''
 def nearest(target,old=False):
     if old:
@@ -34,16 +35,16 @@ def nearest(target,old=False):
         check(block and 'LIMIT 1' in block[1] and 'ORDER BY' not in block[1] and '50.0' in block[1],'历史查询已变更，不能套用该修复。')
     with db() as c:
         c.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
-        check(c.execute('SELECT 1 FROM "GeoData"."WSLINE" WHERE id=%s AND NOT ST_IsEmpty(geom)',(target,)).fetchone(),'污水管不存在或几何为空。')
+        check(c.execute(f'SELECT 1 FROM "{SCHEMA}"."WSLINE" WHERE id=%s AND NOT ST_IsEmpty(geom)',(target,)).fetchone(),'污水管不存在或几何为空。')
         rows=c.execute(CANDIDATES,(target,)).fetchall()
         fixed=CANDIDATES+' ORDER BY d ASC, y.id ASC LIMIT 1'
         candidate=c.execute(fixed,(target,)).fetchone()
         check(candidate==min(rows,key=lambda t:(t[1],t[0]),default=None),'排序结果与全体候选复算不一致。')
         first=None
         if old:
-            first=c.execute("""SELECT y.id,ST_Distance(w.geom::geography,y.geom::geography)
-                FROM "GeoData"."WSLINE" w CROSS JOIN LATERAL (
-                SELECT y.id,y.geom FROM "GeoData"."YSLINE" y
+            first=c.execute(f"""SELECT y.id,ST_Distance(w.geom::geography,y.geom::geography)
+                FROM "{SCHEMA}"."WSLINE" w CROSS JOIN LATERAL (
+                SELECT y.id,y.geom FROM "{SCHEMA}"."YSLINE" y
                 WHERE ST_DWithin(w.geom::geography,y.geom::geography,50.0) LIMIT 1
                 ) y WHERE w.id=%s""",(target,)).fetchone()
         return candidate,len(rows),first,fixed
@@ -79,7 +80,7 @@ def depth(src,kind):
     with db() as c:
         c.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
         rows=c.execute(f'''SELECT a,b,{operation} FROM (
-            SELECT "起点埋深"::float8 a,"终点埋深"::float8 b FROM "GeoData"."WSLINE"
+            SELECT "起点埋深"::float8 a,"终点埋深"::float8 b FROM "{SCHEMA}"."WSLINE"
             WHERE "起点埋深" IS NOT NULL AND "终点埋深" IS NOT NULL
         ) t''').fetchall()
         check(0<len(rows)<=50000,'缺少有效样本或超出复核上限。')

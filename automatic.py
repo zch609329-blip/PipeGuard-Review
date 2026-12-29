@@ -1,6 +1,8 @@
+from database import SCHEMA
 """Typed intent and restricted Python code are produced separately.
 Never eval model output. The two interpreters use Python rows and PostGIS respectively.
 """
+from decimal import Decimal
 import ast,asyncio,json,math,operator,os,re
 from collections import defaultdict
 import httpx
@@ -166,13 +168,13 @@ def accepts(row,filters):
         val=row[key]
         if op=='missing':
             if val is not None and str(val).strip():return False
-        elif val is None or not CMPS[op](val,v):return False
+        elif val is None or not CMPS[op](val,Decimal(str(v)) if isinstance(val,Decimal) else v):return False
     return True
 
 def aggregate(c,d,p,fn):
     op=d['op'];field=d['field'];layer=d['layer']
     dbfield={'length':'"管线长度"','start':'"起点埋深"','end':'"终点埋深"','gap':'ABS("起点埋深"-"终点埋深")','mean':'("起点埋深"+"终点埋深")/2.0','':'*'}[field]
-    table=f'"GeoData"."{layer}"'
+    table=f'"{SCHEMA}"."{layer}"'
     terms=[];args=[]
     for key,cmp,x in d['where']:
         col='"'+FIELDS[key]+'"'
@@ -227,14 +229,14 @@ def aggregate(c,d,p,fn):
 
 def distance(c,d,p):
     base=f'''SELECT b.id,ST_Distance(a.geom::geography,b.geom::geography) AS d
-        FROM "GeoData"."{d['layer']}" a CROSS JOIN "GeoData"."{d['other']}" b
+        FROM "{SCHEMA}"."{d['layer']}" a CROSS JOIN "{SCHEMA}"."{d['other']}" b
         WHERE a.id=%s AND NOT ST_IsEmpty(a.geom) AND NOT ST_IsEmpty(b.geom)'''
     args=[d['id']]
     if d['layer']==d['other']:base+=' AND a.id<>b.id'
     if d['radius'] is not None:
         base+=' AND ST_DWithin(a.geom::geography,b.geom::geography,%s)'
         args.append(d['radius'])
-    if not c.execute(f'''SELECT 1 FROM "GeoData"."{d['layer']}" WHERE id=%s AND NOT ST_IsEmpty(geom)''',args[:1]).fetchone():
+    if not c.execute(f'''SELECT 1 FROM "{SCHEMA}"."{d['layer']}" WHERE id=%s AND NOT ST_IsEmpty(geom)''',args[:1]).fetchone():
         raise Reject('未找到指定编号的有效管线。')
     rows=c.execute(base,args).fetchall()
     ref=c.execute(base+' ORDER BY d,b.id LIMIT 1',args).fetchone()

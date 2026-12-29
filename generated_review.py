@@ -1,3 +1,4 @@
+from database import SCHEMA
 """Independent, bounded verification for single-layer pipe counts."""
 import ast,asyncio,operator,json,re,sys,os,subprocess
 from decimal import Decimal as D
@@ -75,7 +76,7 @@ def verify_table(layer,rule):
     cols=','.join('"'+v+'"::text::numeric' for v in FIELDS.values())
     with db() as c:
         c.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
-        records=c.execute(f'SELECT {cols}, {sql} FROM "GeoData"."{layer}" LIMIT 100001').fetchall()
+        records=c.execute(f'SELECT {cols}, {sql} FROM "{SCHEMA}"."{layer}" LIMIT 100001').fetchall()
     require(0<len(records)<=100000)
     n=0
     for row in records:
@@ -86,7 +87,7 @@ def verify_table(layer,rule):
         n+=int(expected)
     return n,len(records)
 def replay(src,layer,rows):
-    env={k:v for k,v in os.environ.items() if k.upper() in ('SYSTEMROOT','TEMP','TMP','WINDIR','SYSTEMDRIVE')}
+    env={k:v for k,v in os.environ.items() if k.upper() in ('PG_REVIEW_TYPES','PG_REVIEW_SCHEMA','SYSTEMROOT','TEMP','TMP','WINDIR','SYSTEMDRIVE')}
     p=subprocess.run([sys.executable,'-I','-B','-X','utf8',str(BASE/'probe_worker.py')],env=env,
         input=json.dumps(dict(src=src,layer=layer,rows=rows,dsn=database.dsn())),capture_output=True,encoding='utf8',timeout=26,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
     results=json.loads(p.stdout)

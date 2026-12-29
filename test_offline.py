@@ -1,6 +1,7 @@
 """Only imports platform modules. No LLM, port binding or database connection."""
 import os,unittest
 os.environ['PIPEGUARD_READER_DSN']='postgresql://localhost/test'
+os.environ['PG_REVIEW_OFFLINE']='1'
 import run
 from generated_review import compile_rule,built_in,refine
 from probe_worker import rewrite
@@ -8,6 +9,17 @@ from correction import Reject
 from decimal import Decimal as D
 
 class GuardTests(unittest.TestCase):
+    def test_schemas(self):
+        import database
+        for s in database.SCHEMAS:self.assertEqual(database.choose({s},'auto'),s)
+        with self.assertRaises(ValueError):database.choose(set(database.SCHEMAS),'auto')
+        with self.assertRaises(ValueError):database.choose(set(),'auto')
+    def test_numeric_replay(self):
+        from unittest.mock import patch
+        with patch.dict(os.environ,{'PG_REVIEW_TYPES':'{"HLLINE":["numeric","numeric","numeric"]}'}):
+            q=rewrite('SELECT count(*) FROM public."HLLINE" WHERE id=1',[1,2,3],'HLLINE')
+            self.assertIn('::numeric',q)
+            self.assertNotIn('public.',q)
     def test_route(self):
         self.assertEqual(run.app.router.routes[0].path,'/api/agent/chat')
     def test_gap(self):

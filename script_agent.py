@@ -8,11 +8,11 @@ from correction import Reject,check
 import database
 BASE=Path(__file__).resolve().parent
 NOTE="""
-本机已配置 Python 和 psycopg，当前连接只读库，表在 "GeoData" 下。按工作目录的分析规范编写完整 Python 脚本，用 mcp__analysis__run_python 工具提交源码并运行，替代手动写文件及 shell。该工具自动保存脚本。数据探索仍可使用 pipeline-db。必须实际执行脚本，失败请修改重试。可 import db_helper，执行 cols, rows = db_helper.query(sql) 或 row = db_helper.query_one(sql)，row 为元组。仅支持 SELECT / WITH，允许 collections、math、statistics。不要读写文件、print、try 或使用其他库。把最终答案赋给 result，单个数量或指标用数字，按材质分组用字典，最近目标用含 id 和 distance 的字典。不要附加说明字段。数据探索用 final=false。最终计算调用必须传 final=true，并只返回所求指标。请在最后一次执行中完成用户要求的计算，并用 result 给出所求数值。"""
+本机已配置 Python 和 psycopg，当前连接只读库，使用所选模式。按工作目录的分析规范编写完整 Python 脚本，用 mcp__analysis__run_python 工具提交源码并运行，替代手动写文件及 shell。该工具自动保存脚本。数据探索仍可使用 pipeline-db。必须实际执行脚本，失败请修改重试。可 import db_helper，执行 cols, rows = db_helper.query(sql) 或 row = db_helper.query_one(sql)，row 为元组。仅支持 SELECT / WITH，允许 collections、math、statistics。不要读写文件、print、try 或使用其他库。把最终答案赋给 result，单个数量或指标用数字，按材质分组用字典，最近目标用含 id 和 distance 的字典。不要附加说明字段。数据探索用 final=false。最终计算调用必须传 final=true，并只返回所求指标。请在最后一次执行中完成用户要求的计算，并用 result 给出所求数值。"""
 def execute(code,folder):
     (folder/'analysis.py').write_text(code,encoding='utf8')
     p=subprocess.run([sys.executable,'-I','-B','-X','utf8',str(BASE/'script_worker.py')],cwd=folder,
-        env={k:v for k,v in os.environ.items() if k.upper() in ('SYSTEMROOT','TEMP','TMP','WINDIR','SYSTEMDRIVE')},
+        env={k:v for k,v in os.environ.items() if k.upper() in ('PG_REVIEW_TYPES','PG_REVIEW_SCHEMA','SYSTEMROOT','TEMP','TMP','WINDIR','SYSTEMDRIVE')},
         input=json.dumps(dict(src=code,dsn=database.dsn())),capture_output=True,text=True,encoding='utf8',timeout=26,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
     return json.loads(p.stdout)
 async def generate(req):
@@ -35,7 +35,7 @@ async def generate(req):
         return {'content':[{'type':'text','text':json.dumps(ret,ensure_ascii=False)}],'is_error':'error' in ret}
     hist=req.history[:]
     if hist and hist[-1].role=='user' and hist[-1].content==req.message:hist.pop()
-    opts=ClaudeAgentOptions(model=settings.agent_model,cwd=str(folder),system_prompt=settings.agent_system_prompt+NOTE,
+    opts=ClaudeAgentOptions(model=settings.agent_model,cwd=str(folder),system_prompt=settings.agent_system_prompt+database.prompt()+NOTE,
         tools=[],allowed_tools=['mcp__analysis__run_python']+['mcp__pipeline-db__'+t for t in ('list_datasets','get_layer_info','query_features','get_feature','search_knowledge')],
         mcp_servers={'pipeline-db':create_agent_mcp_server(),'analysis':create_sdk_mcp_server(name='analysis',tools=[run])},
         permission_mode='dontAsk',max_turns=12,setting_sources=['project'])

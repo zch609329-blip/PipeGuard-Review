@@ -8,6 +8,7 @@ def step(label,**d):return event('tool_call',name=label,input=d)
 from detector import inspect_near,inspect_formula,ERROR,OK,UNKNOWN
 
 from live_agent import stream
+import database
 from endpoint_review import identify,endpoint_answer
 
 async def review(req):
@@ -19,6 +20,10 @@ async def review(req):
     special=s in ('纠错演示：埋深绝对差','检查埋深绝对差示例')
     status=UNKNOWN
     try:
+        if database.PROFILE:
+            for key,word in (('HLLINE','合流管'),('WSLINE','污水管'),('YSLINE','雨水管')):
+                if key not in database.PROFILE and (key in text.upper() or word in text) and re.search(r'查询|多少|统计|最近|埋深|周围|距离|几条|查找',text):
+                    raise Reject(f'当前 {database.SCHEMA} 库没有可用的 {key} 图层，无法核对这项统计。')
         endpoint=identify(text)
         if endpoint and endpoint[2] is not None:
             yield step('端点核对',口径='合流管起终点按原始 XY 精确去重，按不同管线编号统计')

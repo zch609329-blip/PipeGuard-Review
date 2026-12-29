@@ -1,3 +1,4 @@
+from database import SCHEMA
 import generated_review as gr
 import asyncio,math,re,json,ast
 from automatic import ask,INTENT,structured,contract,aggregate,distance
@@ -38,19 +39,19 @@ def gap_audit(spec,value,src=''):
     count(value)
     with db() as c:
         c.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
-        rows=c.execute('SELECT "起点埋深","终点埋深" FROM "GeoData"."HLLINE" WHERE "起点埋深" IS NOT NULL AND "终点埋深" IS NOT NULL').fetchall()
-        sql=f'SELECT count(*) FROM "GeoData"."HLLINE" WHERE abs("起点埋深"::text::numeric-"终点埋深"::text::numeric) {cmp} %s'
+        rows=c.execute(f'SELECT "起点埋深","终点埋深" FROM "{SCHEMA}"."HLLINE" WHERE "起点埋深" IS NOT NULL AND "终点埋深" IS NOT NULL').fetchall()
+        sql=f'SELECT count(*) FROM "{SCHEMA}"."HLLINE" WHERE abs("起点埋深"::text::numeric-"终点埋深"::text::numeric) {cmp} %s'
         ref=c.execute(sql,(x,)).fetchone()[0]
     exact=[fn(abs(Decimal(str(a))-Decimal(str(b))),x) for a,b in rows]
-    raw=[fn(abs(a-b),float(x)) for a,b in rows]
+    raw=[fn(abs(float(a)-float(b)),float(x)) for a,b in rows]
     check(sum(exact)==ref,'两种独立复算不一致。')
     extra=''
     if sum(raw)!=ref:
         a,b=next(pair for pair,u,v in zip(rows,exact,raw) if u!=v)
-        extra=f'例如 {a} 米和 {b} 米的埋深，直接用浮点数相减得到 {abs(a-b)!r} 米，十进制绝对差为 {abs(Decimal(str(a))-Decimal(str(b)))} 米。'
+        extra=f'例如 {a} 米和 {b} 米的埋深，直接用浮点数相减得到 {abs(float(a)-float(b))!r} 米，十进制绝对差为 {abs(Decimal(str(a))-Decimal(str(b)))} 米。'
     diff=value!=ref
     body=f'本轮脚本得到 {value} 条。'
-    direct=re.search(r'abs\s*\(\s*(?:\w+\.)?"?起点埋深"?\s*-\s*(?:\w+\.)?"?终点埋深"?\s*\)\s*[<>=]',src,re.I)
+    direct=bool(rows) and not isinstance(rows[0][0],Decimal) and re.search(r'abs\s*\(\s*(?:\w+\.)?"?起点埋深"?\s*-\s*(?:\w+\.)?"?终点埋深"?\s*\)\s*[<>=]',src,re.I)
     if diff:
         cause='脚本直接对浮点埋深相减后比较，边界值出现偏差。' if direct else '结果与直接按浮点数计算一致。'
         body+=('\n\n'+cause+extra if value==sum(raw) else '与逐行统计不符。')+f'\n\n已改用十进制复算，修正了 {abs(value-ref)} 条的计数偏差。\n\n**更正结果**' 

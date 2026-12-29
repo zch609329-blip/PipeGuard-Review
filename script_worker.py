@@ -1,5 +1,5 @@
 """Child for a single read-only analysis. Only a small Python subset and database reads."""
-import ast,sys,json,re,collections,math,statistics
+import os,ast,sys,json,re,collections,math,statistics
 import psycopg
 def run(src,dsn,transform=None):
     tree=ast.parse(src)
@@ -7,12 +7,17 @@ def run(src,dsn,transform=None):
     modules={'collections':collections,'math':math,'statistics':statistics}
     with psycopg.connect(dsn,options='-c default_transaction_read_only=on -c statement_timeout=18000') as c:
         c.execute('SET TRANSACTION READ ONLY')
-        c.execute('SET LOCAL search_path TO "GeoData",public')
+        schema=os.environ.get('PG_REVIEW_SCHEMA','GeoData')
+        if schema not in ('GeoData','public'):raise ValueError('Invalid schema')
+        c.execute(psycopg.sql.SQL('SET LOCAL search_path TO {},public').format(psycopg.sql.Identifier(schema)))
         used=[]
         def query(sql,params=None):
             if (type(sql)!=str or not re.match(r'^\s*(select|with)\b',sql,re.I) or ';' in sql.strip().rstrip(';') or
                 re.search(r'\b(pg_\w+|dblink\w*|lo_\w+|set_config|query_to_xml\w*|st_asgdalraster|st_gdaldrivers|copy|execute|insert|update|delete|drop|create|alter|into|lock|call|do)\b',sql,re.I)):
                 raise ValueError('Only one read-only SELECT or WITH query is supported')
+            other='public' if schema=='GeoData' else 'GeoData'
+            if re.search(r'(?i)\b'+other+r'"?\s*\.\s*"?(HL|WS|YS)LINE\b',sql):
+                raise ValueError('Use configured schema '+schema)
             if transform is not None:sql=transform(sql)
             cur=c.execute(sql,params)
             rows=cur.fetchmany(100001)

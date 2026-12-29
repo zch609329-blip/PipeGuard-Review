@@ -5,13 +5,14 @@ from claude_agent_sdk import ClaudeAgentOptions,ClaudeSDKClient,HookMatcher,crea
 from app.api.agent import _build_prompt
 from app.core.config import settings
 from app.services.agent_tools import create_agent_mcp_server
+import database
 from script_agent import execute,BASE
 from correction import check,Reject
 from audit_scripts import inspect_script,depth_gap
 from detector import OK,ERROR,RISK
 DBTOOLS=['mcp__pipeline-db__'+t for t in ('list_datasets','get_layer_info','query_features','get_feature','search_knowledge')]
 NOTE="""
-使用当前工作目录和只读库 GeoData。像平常一样用简洁中文回答。在第一次调用工具之前，务必先对用户说一句完整的中文，按提问内容简洁说明准备如何分析，不用标题；简短即可，不要重复，不描述思维过程。不播报系统状态或内心思考。调用工具前不要猜测结果，只有最终答复才给出数字结论。不要在正文中展示代码。
+使用当前工作目录和只读库。像平常一样用简洁中文回答。在第一次调用工具之前，务必先对用户说一句完整的中文，按提问内容简洁说明准备如何分析，不用标题；简短即可，不要重复，不描述思维过程。不播报系统状态或内心思考。调用工具前不要猜测结果，只有最终答复才给出数字结论。不要在正文中展示代码。
 可按需调用 pipeline-db 查询图层信息。Python 和 psycopg 已就绪。使用 Write 将自己编写的 Python 脚本写到当前目录 analysis.py，必要时 Read、Edit 修正。通过 mcp__analysis__run_python 执行文件（只读，代替 shell）。可用 import db_helper，cols,rows=db_helper.query(sql) 或 row=db_helper.query_one(sql)，行是元组。只用 SELECT 或 WITH。允许 collections、math、statistics，不读写其他文件，不用 print、try。将所求结果赋给 result，单个指标用数字，按材质分组用字典，最近目标用含 id 和 distance 的字典。探索时 final=false，最终统计 final=true。执行失败可修改重试。最终成功后停止工具调用，直接用一句自然中文回答提问，给出数字及单位，不重复分析过程，不自行表示审查结论。"""
 def encode(t,**data):
     return 'data: '+json.dumps(dict(type=t,**data),ensure_ascii=False)+'\n\n'
@@ -76,7 +77,7 @@ async def session(req,endpoint,analytical,emit):
                 state['audit']=asyncio.create_task(inspect_script(req,endpoint,depth_gap(req.message),candidate))
         return {'content':[{'type':'text','text':json.dumps(ret,ensure_ascii=False)}],'is_error':'error' in ret}
     options=ClaudeAgentOptions(model=settings.agent_model,cwd=str(folder),include_partial_messages=True,
-        system_prompt=settings.agent_system_prompt+(NOTE if analytical else '\n使用只读库 GeoData，直接自然回答。不要猜测数据或编造统计值。'),
+        system_prompt=settings.agent_system_prompt+database.prompt()+(NOTE if analytical else '\n使用只读库，直接自然回答。不要猜测数据或编造统计值。'),
         tools=['Read','Write','Edit'] if analytical else [],allowed_tools=DBTOOLS+(['mcp__analysis__run_python'] if analytical else []),
         mcp_servers={'pipeline-db':create_agent_mcp_server(),**({'analysis':create_sdk_mcp_server(name='analysis',tools=[run])} if analytical else {})},
         hooks={'PreToolUse':[HookMatcher(matcher='^(Read|Write|Edit)$',hooks=[scope])]},

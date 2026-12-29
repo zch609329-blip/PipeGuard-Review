@@ -1,3 +1,4 @@
+from database import SCHEMA
 """Exact XY endpoint audit. No execution of model strings, writes or geometry export."""
 import ast,asyncio,re
 from collections import defaultdict,Counter
@@ -61,14 +62,14 @@ def run_check(spec,src,precisions=()):
     op,n,claim=spec
     with db() as c:
         c.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
-        total,valid=c.execute('''SELECT count(*),count(*) filter(where NOT ST_IsEmpty(geom) AND ST_NumGeometries(geom)=1 AND ST_NPoints(geom)=2 AND ST_SRID(geom)=4490) FROM "GeoData"."HLLINE"''').fetchone()
+        total,valid=c.execute(f'''SELECT count(*),count(*) filter(where NOT ST_IsEmpty(geom) AND ST_NumGeometries(geom)=1 AND ST_NPoints(geom)=2 AND ST_SRID(geom)=4490) FROM "{SCHEMA}"."HLLINE"''').fetchone()
         check(0<total==valid<=50000,'数据存在空几何、多段线或中间顶点，需要重新确认计数口径。')
-        rows=c.execute('''SELECT id,ST_X(p.geom),ST_Y(p.geom),ST_Z(p.geom),ST_M(p.geom)
-            FROM "GeoData"."HLLINE" h CROSS JOIN LATERAL ST_DumpPoints(h.geom) p''').fetchall()
-        hist=dict(c.execute('''WITH ends AS (
-          SELECT id,ST_StartPoint(ST_GeometryN(geom,1)) pt FROM "GeoData"."HLLINE"
+        rows=c.execute(f'''SELECT id,ST_X(p.geom),ST_Y(p.geom),ST_Z(p.geom),ST_M(p.geom)
+            FROM "{SCHEMA}"."HLLINE" h CROSS JOIN LATERAL ST_DumpPoints(h.geom) p''').fetchall()
+        hist=dict(c.execute(f'''WITH ends AS (
+          SELECT id,ST_StartPoint(ST_GeometryN(geom,1)) pt FROM "{SCHEMA}"."HLLINE"
           UNION ALL
-          SELECT id,ST_EndPoint(ST_GeometryN(geom,1)) pt FROM "GeoData"."HLLINE"
+          SELECT id,ST_EndPoint(ST_GeometryN(geom,1)) pt FROM "{SCHEMA}"."HLLINE"
         ), degrees AS (
           SELECT COUNT(DISTINCT id) d FROM ends GROUP BY ST_AsBinary(ST_Force2D(pt))
         ) SELECT d,count(*) FROM degrees GROUP BY d''').fetchall())
@@ -78,7 +79,7 @@ def run_check(spec,src,precisions=()):
     other=lambda axes,digits:score(histogram(rows,axes,digits),op,n)
     alt={f'XY 保留 {k} 位':other('xy',k) for k in sorted({6,7,*precisions})}
     alt['按 XYZM 区分']=other('xyzm',None)
-    evidence={'数据源':'GeoData.HLLINE','管段':total,'端点记录':len(rows),'原始 XY 位置':sum(hist.values()),'连接度分布':hist,'复算结果':ref,'其他口径对照':alt}
+    evidence={'数据源':f'{SCHEMA}.HLLINE','管段':total,'端点记录':len(rows),'原始 XY 位置':sum(hist.values()),'连接度分布':hist,'复算结果':ref,'其他口径对照':alt}
     changes=[]
     kind='原平台答案' if claim is not None else '本轮模型草稿'
     if claim is not None:
