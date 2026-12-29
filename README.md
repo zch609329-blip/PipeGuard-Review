@@ -4,16 +4,16 @@
 
 ## Windows 快速开始
 
-1. 准备一个**可信、已配置好**的原平台目录，包含 backend/app、backend/.env、frontend/src、frontend/package-lock.json。启动 PostgreSQL。推荐 Python 3.13、Node.js 24（含 npm）、Git for Windows，需可从命令行使用。首次运行要联网安装依赖。原平台服务无需关闭，也无需提前启动。
-2. 在 GitHub 选 Code → Download ZIP，解压到原平台目录**外面**，例如 D:/PipeGuard-Review-main。不要覆盖原工程。仅限本机授权测试，推荐先按下面说明指定专用只读账号。
-3. 双击 **start.cmd**。如果没有自动发现原平台，请粘贴包含 backend 和 frontend 的目录，例如 D:/Design/PipelineAgentWebGIS。也可以直接把该文件夹拖到 start.cmd 上。路径有空格也可以。
+1. 准备一个**已配置好**的原平台目录，包含 backend/app、backend/.env、frontend/src、frontend/package-lock.json。启动 PostgreSQL。推荐 Python 3.13、Node.js 24（含 npm）、Git for Windows，需可从命令行使用。首次运行要联网安装依赖。
+2. 在 GitHub 选 Code → Download ZIP，解压到原平台目录**外面**，例如 D:/PipeGuard-Review-main。不要覆盖原工程。
+3. 双击 **start.cmd**。如果没有自动发现原平台，请粘贴包含 backend 和 frontend 的目录，例如 D:/Design/PipelineAgentWebGIS。也可以直接把该文件夹拖到 start.cmd 上。
 4. 保持窗口打开，访问终端打印的 /workspace 网址。默认 http://127.0.0.1:5192/workspace ，被占用时顺延选取空闲端口。原平台的 5173/8000 不会自动切换。按 Ctrl+C 停止扩展。
 
-若每次不想输入路径，复制 .env.example 为 .env，填写 PIPELINE_ROOT。Windows 资源管理器请打开文件扩展名显示，避免保存成 .env.txt。
+若每次不想输入路径，复制 .env.example 为 .env，填写 PIPELINE_ROOT。
 
 ### PowerShell 可选命令
 
-在解压目录执行，路径换成自己的。第一条仅安装、构建、自检并只读查询数据库，不发起模型请求。第二条正常启动。
+在解压目录执行，路径换成自己的。第一条仅安装、构建、自检并只读查询数据库。第二条正常启动。
 
 ~~~powershell
 .\start.cmd "D:\Design\PipelineAgentWebGIS" --check
@@ -29,12 +29,12 @@
 
 也可将 .\start.cmd 替换成 py -3.13 -B install.py。若出现 python 未找到，请安装 3.13 并启用 Python Launcher 或把 Python 加入 PATH。
 
-## 一键脚本做了什么
+## 一键脚本
 
 - 在扩展自身的 .runtime 下新建虚拟环境，按 requirements.txt 安装 Python 依赖。复制所需的平台源码，排除原平台 .env、node_modules、dist、模型脚本和日志。
 - 只在生成的副本中校验和应用 frontend.patch。使用 npm ci 和 Vite 打包。原版 TypeScript 6 与 Cesium 类型检查有已知冲突，故快速启动跳过 vue-tsc，不代表原工程类型错误已修复。已应用过补丁的兼容版本可直接构建；补丁不匹配则停止，避免错误覆盖。
 - 运行 8 项离线测试。按内容校验构建缓存，重复启动可复用。独立启动原 FastAPI 应用，优先注册 /api/agent/chat 并使用副本的前端。不会修改原工程代码、写业务表、创建视图或更改原数据库结构。
-- 产物只保存在 .runtime 和 analyses。停止后可自行移除这两个目录重置缓存和运行记录。请勿把它们提交到 GitHub。
+- 产物只保存在 .runtime 和 analyses。停止后可自行移除这两个目录重置缓存和运行记录。
 
 ## 配置优先级与数据库适配
 
@@ -50,7 +50,7 @@ ANTHROPIC_API_KEY=
 AGENT_MODEL=
 ~~~
 
-使用授权的 PostgreSQL URI 设置 PIPEGUARD_READER_DSN，例 postgresql://reader:PASSWORD@127.0.0.1:5432/DB_NAME。程序将连接设置为默认只读，并限制语句时间。此设置不降低数据库角色本身的权限，生产库务必使用专用只读账号。不要向互联网开放服务。脚本执行器有限制但不是完整安全沙箱，建议仅在隔离环境中处理可信请求。模型可能接触问题、图层信息和工具结果。
+使用授权的 PostgreSQL URI 设置 PIPEGUARD_READER_DSN，例 postgresql://reader:PASSWORD@127.0.0.1:5432/DB_NAME。程序将连接设置为默认只读，并限制语句时间。
 
 | 项目 | 支持范围 |
 |---|---|
