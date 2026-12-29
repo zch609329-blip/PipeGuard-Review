@@ -1,8 +1,8 @@
 # PipeGuard Review
 
-PipelineAgentWebGIS 的聊天审查扩展，供项目组内部评审。基于本地原项目版本 73bf044 整理。这个仓库依赖原平台，不包含原平台、数据库、业务样本、密钥或模型服务。
+PipelineAgentWebGIS 的聊天审查扩展，供项目组内部评审。基于本地原项目整理。这个仓库依赖原平台，不包含原平台、数据库、业务样本、密钥或模型服务。
 
-## 先看哪些文件
+## 文件介绍
 
 - guard.py 和 live_agent.py 负责聊天入口、SDK 工具调用、流式文本和最终数字的发布。
 - audit_scripts.py、automatic.py、endpoint_review.py、correction.py 和 detector.py 提供内置复核工具。
