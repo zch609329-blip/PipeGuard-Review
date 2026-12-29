@@ -1,0 +1,134 @@
+--- a/frontend/src/components/agent/AgentChatPanel.vue
++++ b/frontend/src/components/agent/AgentChatPanel.vue
+@@ -23,7 +23,7 @@
+       <div v-if="messages.length === 0" class="agent-chat-panel__empty">
+         <el-icon :size="32" color="var(--color-text-secondary)"><ChatDotRound /></el-icon>
+         <p>你好！我是地下管线智能助手。</p>
+-        <p class="agent-chat-panel__empty-hint">可以帮你查询和分析管线数据，请问有什么需要？</p>
++        <p class="agent-chat-panel__empty-hint">你想了解哪些管线？</p>
+       </div>
+ 
+       <div
+@@ -37,10 +37,17 @@
+         <div class="agent-chat-panel__msg-label">
+           {{ msg.role === 'user' ? '你' : '智能助手' }}
+         </div>
+-        <div class="agent-chat-panel__msg-bubble">
++        <div class="agent-chat-panel__msg-bubble" :class="auditStyle(msg)">
++          <!-- 文本内容：用户消息纯文本 -->
++          <div v-if="msg.content && msg.role === 'user'" class="agent-chat-panel__msg-text">{{ msg.content }}</div>
++          <!-- 助手消息：Markdown 渲染（已净化） -->
++          <div v-else-if="msg.content" class="agent-chat-panel__msg-text markdown-body" v-html="renderMarkdown(msg.content)"></div>
++          <div v-else-if="loading && msg === messages[messages.length - 1]" class="agent-chat-panel__msg-text agent-chat-panel__msg-text--loading">
++            …
++          </div>
+           <!-- 工具调用展示（点击展开详情） -->
+-          <div v-if="msg.toolCalls && msg.toolCalls.length > 0" class="agent-chat-panel__tools">
+-            <div v-for="(tc, i) in msg.toolCalls" :key="i" class="agent-chat-panel__tool">
++          <div v-if="msg.toolCalls?.length" class="agent-chat-panel__tools">
++            <div v-for="(tc, i) in msg.toolCalls.filter(t => t.name !== '检测结论')" :key="i" class="agent-chat-panel__tool">
+               <div class="agent-chat-panel__tool-row" @click="toggleTool(msg.id, i)">
+                 <el-icon :size="12" color="var(--color-primary)"><SetUp /></el-icon>
+                 <span class="agent-chat-panel__tool-name">{{ formatToolName(tc.name) }}</span>
+@@ -62,24 +69,21 @@
+               </div>
+             </div>
+           </div>
+-          <!-- 文本内容：用户消息纯文本 -->
+-          <div v-if="msg.content && msg.role === 'user'" class="agent-chat-panel__msg-text">{{ msg.content }}</div>
+-          <!-- 助手消息：Markdown 渲染（已净化） -->
+-          <div v-else-if="msg.content" class="agent-chat-panel__msg-text markdown-body" v-html="renderMarkdown(msg.content)"></div>
+-          <div v-else-if="loading && msg === messages[messages.length - 1]" class="agent-chat-panel__msg-text agent-chat-panel__msg-text--loading">
+-            {{ msg.toolCalls && msg.toolCalls.length > 0 ? '正在分析数据...' : '...' }}
+-          </div>
++
+         </div>
+       </div>
+     </div>
+ 
++    <div class="questions">
++      <button v-for="(q,i) in demos" :key="q" :title="q" :disabled="loading" @click="emit('send',q)">{{ ['最近雨水管','长度统计','埋深差','按材质统计'][i] }}</button>
++    </div>
+     <!-- Input -->
+     <div class="agent-chat-panel__input-area">
+       <div class="agent-chat-panel__input-row">
+         <input
+           v-model="inputText"
+           class="agent-chat-panel__input"
+-          placeholder="输入消息..."
++          placeholder="想了解哪些管线？"
+           :disabled="loading"
+           @keydown.enter="handleSend"
+         />
+@@ -112,13 +116,24 @@
+   send: [content: string];
+ }>();
+ 
++const demos=['3号污水管周围50米内，哪条雨水管离它最近？','污水管里有多少条长度超过20米？','污水管起点和终点的埋深绝对差平均是多少？','按材质统计一下长度超过20米的污水管有多少条。']
++function auditStyle(msg: AgentMessage) {
++  const last=msg.toolCalls?.at(-1)
++  if (!msg.content || last?.name!=='检测结论') return ''
++  switch(last.input['状态']){
++    case '审查发现错误': return 'error-proof'
++    case '审查发现风险': return 'risk-proof'
++    case '本次检查未发现错误': return 'ok-proof'
++    default: return 'neutral-proof'
++  }
++}
+ const inputText = ref('');
+ const messagesEl = ref<HTMLElement | null>(null);
+ 
+ // ─── 左缘拖拽调宽 ───────────────────────────────────────────
+ const MIN_WIDTH = 320;
+ const panelEl = ref<HTMLElement | null>(null);
+-const panelWidth = ref(400);
++const panelWidth = ref(Math.min(500,window.innerWidth-48));
+ let resizeStartX = 0;
+ let resizeStartWidth = 0;
+ 
+@@ -169,6 +184,7 @@
+ 
+ const toolNameMap: Record<string, string> = {
+   // MCP 数据库工具
++  run_python: '运行分析脚本',
+   list_datasets: '列出数据集',
+   get_layer_info: '查看图层信息',
+   query_features: '查询要素',
+@@ -197,6 +213,8 @@
+   const input = tc.input || {};
+   const name = bareToolName(tc.name);
+   const parts: string[] = [];
++  if (name === 'run_python') return 'analysis.py';
++  if (name === '独立复算与结果比对') return String(input['验证来源'] || '查看计算依据');
+ 
+   // 数据库工具
+   if (input.schema_name && input.table_name) {
+@@ -255,6 +273,17 @@
+ </script>
+ 
+ <style scoped>
++.questions{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px}
++.questions button{cursor:pointer;color:#2358a0;background:#f3f7ff;border:1px solid #d8e5fa;border-radius:16px;padding:6px 10px;font-size:12px}
++.questions button:hover{background:#e3edff}
++.questions button:disabled{opacity:.5}
++.evidence{white-space:normal;margin-top:10px;font-size:12px}
++.evidence summary{cursor:pointer;color:#516b88;margin-bottom:5px}
++.agent-chat-panel__msg--bot .agent-chat-panel__msg-bubble.error-proof{background:#fff6f2;border:1px solid #fac8b8;--tag:#b73b14}
++.agent-chat-panel__msg--bot .agent-chat-panel__msg-bubble.risk-proof{background:#fffaeb;border:1px solid #f4dda6;--tag:#905c0c}
++.agent-chat-panel__msg--bot .agent-chat-panel__msg-bubble.ok-proof{background:#effaf6;border:1px solid #bce7d9;--tag:#067758}
++.markdown-body :deep(p:first-child strong:first-child){color:var(--tag,#466280);font-size:15px}
++.agent-chat-panel__msg--bot .agent-chat-panel__msg-text{white-space:normal}
+ .agent-chat-panel {
+   position: absolute;
+   right: 16px;
+--- a/frontend/src/views/MapWorkspaceView.vue
++++ b/frontend/src/views/MapWorkspaceView.vue
+@@ -93,7 +93,7 @@
+ const featurePicking = useFeaturePicking(viewer);
+ 
+ const sidebarCollapsed = ref(false);
+-const agentPanelOpen = ref(false);
++const agentPanelOpen = ref(true);
+ const { messages, loading: agentLoading, sendMessage: sendAgentMessage } = useAgentChat();
+ 
+ // ─── 自定义事件处理 ─────────────────────────────────────────
